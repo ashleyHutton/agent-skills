@@ -5,97 +5,48 @@ description: Log time to Everhour for GitHub issues. Use when the user asks to t
 
 # Everhour Time Tracking
 
-Log time against GitHub issues via the Everhour API.
+Log time against GitHub issues through the executor MCP `everhour` integration. Don't use a local script, curl, or an API key.
 
-## Authentication
-
-The API key is stored at `~/.config/everhour/api_key`. Read it at runtime — **never** hardcode or echo the key in output.
-
-```bash
-EVERHOUR_API_KEY=$(cat ~/.config/everhour/api_key | tr -d '[:space:]')
-```
-
-Use `$EVERHOUR_API_KEY` in all curl commands below via the `X-Api-Key` header.
-
-**Base URL:** `https://api.everhour.com`
+Before using `execute`, read executor's `skills({ name: "execute" })` documentation. The tools live under `tools.everhour.user.personalEverhour.*`. Inspect a schema with `tools.describe.tool({ path })` if it's unclear. Write tools pause for approval. When the user asked for the write, resume with `accept`.
 
 Ashley's Everhour user ID: `983933`
 
-## Task ID Format
+## Task ID
 
-Everhour identifies GitHub issues by their **GitHub issue ID** (not the issue number). The task ID format is `gh:<github_issue_id>`.
+Everhour identifies GitHub issues as `gh:<github_issue_id>`, which uses the numeric GitHub issue ID, not the issue number. Look it up in Everhour directly:
 
-To get the GitHub issue ID from an issue number:
-
-Use the executor MCP GitHub connection. Before using `execute`, read executor's `skills({ name: "execute" })` documentation. Discover tools with `tools.search({ query: "github <intent>" })` or saved connections with `tools.executor.coreTools.connections.list({})`. Inspect the selected schema with `tools.describe.tool({ path })`, then call the full discovered connection path. Check the result for errors and follow pagination when needed. Report connection or capability blockers instead of substituting GitHub CLI. Use read-only tools for investigation; remote writes require authorization for the specific task. Authorization for a complete workflow covers its necessary remote writes; do not ask again for each step.
-
-Discover the issue-read tool and retrieve the issue by owner, repository, and issue number. Use its numeric GitHub issue `id`, not the issue number or GraphQL node ID.
-
-Then the Everhour task ID is `gh:<that_id>`.
-
-## Common Operations
-
-### Look up a task
-
-```bash
-curl -s -H "X-Api-Key: $EVERHOUR_API_KEY" \
-  "https://api.everhour.com/tasks/gh:<github_issue_id>"
+```ts
+const r = await tools.everhour.user.personalEverhour.everhour_search_tasks({ query: "<issue-number>" });
+// r.data.content[0].text is a JSON array; pick the task whose url is
+// https://github.com/<owner>/<repo>/issues/<issue-number>, and use its id
 ```
 
-### View time entries for a task
+Executor's GitHub `issue_read` doesn't return the numeric issue ID, so don't use it for this.
 
-```bash
-curl -s -H "X-Api-Key: $EVERHOUR_API_KEY" \
-  "https://api.everhour.com/tasks/gh:<github_issue_id>/time"
-```
+## Tools
 
-### Add time to a task
+Time is in **seconds**. 1 hour = 3600, 30 min = 1800, 15 min = 900. The minimum is 60.
 
-Time is in **seconds**. 1 hour = 3600, 30 min = 1800, 15 min = 900.
-
-```bash
-curl -s -X POST \
-  -H "X-Api-Key: $EVERHOUR_API_KEY" \
-  -H "Content-Type: application/json" \
-  "https://api.everhour.com/tasks/gh:<github_issue_id>/time" \
-  -d '{"time": <seconds>, "date": "YYYY-MM-DD"}'
-```
-
-This logs time for the authenticated user (Ashley, user ID 983933) on the specified date.
-
-### Update time for a task (set exact total for a date)
-
-```bash
-curl -s -X PUT \
-  -H "X-Api-Key: $EVERHOUR_API_KEY" \
-  -H "Content-Type: application/json" \
-  "https://api.everhour.com/tasks/gh:<github_issue_id>/time" \
-  -d '{"time": <seconds>, "date": "YYYY-MM-DD"}'
-```
-
-### Delete time for a task on a date
-
-```bash
-curl -s -X DELETE \
-  -H "X-Api-Key: $EVERHOUR_API_KEY" \
-  -H "Content-Type: application/json" \
-  "https://api.everhour.com/tasks/gh:<github_issue_id>/time" \
-  -d '{"date": "YYYY-MM-DD"}'
-```
+| Intent | Tool |
+|---|---|
+| Add time | `everhour_log_time({ task_id, time, date?, comment? })` |
+| Change an existing entry | `everhour_update_time_entry({ time_entry_id, time?, date?, comment? })` |
+| Delete an entry | `everhour_delete_time_entry({ time_entry_id })` |
+| Look up a task | `everhour_get_task({ task_id })` |
+| Timers | `everhour_start_timer({ task_id })`, `everhour_stop_timer({})`, `everhour_get_current_timer({})` |
+| Review logged time | `everhour_get_my_timesheet({ week })`, `everhour_get_user_time({ from, to })` |
 
 ## Workflow
 
-1. Get the GitHub issue number from context (e.g., issue #591)
-2. Look up the numeric GitHub issue ID through the executor GitHub issue-read tool as described above.
-3. Use the date specified by the user. If no date is specified, assume today in Central Time (`TZ=America/Chicago date +%F`) without asking for confirmation.
-4. Read the API key: `EVERHOUR_API_KEY=$(cat ~/.config/everhour/api_key | tr -d '[:space:]')`
-5. POST the time entry
-6. Confirm what was logged
+1. Get the GitHub issue number from context (e.g., issue #591).
+2. Find the Everhour task ID with `everhour_search_tasks` as described above.
+3. Use the date the user gives. If they don't give one, use today in Central Time (`TZ=America/Chicago date +%F`) without asking for confirmation.
+4. If an entry for that task and date already exists (e.g. from a timer), update it with `everhour_update_time_entry` rather than adding a second one. Otherwise use `everhour_log_time`.
+5. Confirm what was logged.
 
 ## Notes
 
-- Minimum time is 60 seconds (1 minute)
-- Time is always in seconds
-- Date format is `YYYY-MM-DD`
-- When the user does not specify a date, use the current date in Central Time without confirming it first
-- The API key authenticates as Ashley (user 983933) — time is always logged under her account
+- Don't start a timer for work that's already finished; log the time instead.
+- Always round time up to the nearest 15 minutes unless Ashley says otherwise.
+- When switching timers, stop the running one, round its time entry with `everhour_update_time_entry`, then start the new one.
+- Time is always logged under Ashley's account (user 983933).
