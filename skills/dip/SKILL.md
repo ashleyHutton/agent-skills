@@ -49,18 +49,42 @@ docker logs <container-name> --tail 20
 
 ## Gotchas
 
-### Port Conflicts
+### Running Beside Other Stacks (Port Conflicts)
 
-If `dip up` fails with "port is already allocated", other Docker containers from different projects are occupying the required ports. Run `dipstop` to shut down all running Docker Compose projects, then retry.
+Several checkouts and worktrees often run at once, each serving someone's review or QA. **Never stop another stack to free a port**: no `dipstop`, no `dip down` or `docker stop` on another project. Start yours on free host ports instead.
 
-`dipstop` is defined in Ashley's `~/.bashrc` as an interactive Bash function, so agent/tool shells will not find it directly. When the agent needs to run it, use an interactive Bash shell:
+In a **worktree**, do this before the first `dip up`, even if nothing conflicts yet. The worktree's `dip.yml` has the same `project_name` as the local checkout, so a plain `dip up` takes over the checkout's containers and runs them on the worktree's code.
 
-```bash
-bash -ic 'dipstop'
-dip up -d
-```
+1. Pick free host ports. List the ones in use with `docker ps --format '{{.Ports}}'` and `ss -Hltn`, then take the next free ones (e.g. 3020, 3021… for the app; 5441, 5442… for Postgres).
+2. Give the stack its own compose project in a `dip.override.yml` at the repo root (dip merges it into `dip.yml`). Keep the `files:` list from `dip.yml` and add a port override file:
 
-If the user is running it in their own interactive terminal, plain `dipstop` is fine. If `dipstop` is not available, inspect conflicts with `docker ps --format 'table {{.Names}}\t{{.Ports}}'` and stop only the containers occupying the required ports.
+   ```yaml
+   compose:
+     project_name: integrity-truck-607
+     files:
+       - .dockerdev/compose.yml
+       - docker-compose.607.yml
+   ```
+
+3. In that override file, remap every published host port to a free one. Use `!override` so the original port isn't published as well:
+
+   ```yaml
+   services:
+     rails:
+       ports: !override
+         - "3020:3000"
+     postgres:
+       ports: !override
+         - "5441:5432"
+   ```
+
+   Also remap other published ports (maildev, chrome, MinIO) that collide, and keep anything the project's `docker-compose.$USER.yml` sets that the app needs, like `RAILS_DEVELOPMENT_HOSTS`.
+
+4. Keep both files out of git: add them to `.git/info/exclude` (shared by all worktrees of the repo) and confirm with `git check-ignore`.
+5. `dip up -d`. The new project has its own empty database: run `dip rails db:prepare` (it creates, migrates and seeds, and never drops). If the task needs data that only lives in the local checkout's development database, ask before copying it.
+6. Give the user the Tailscale URL with the port you chose, e.g. `http://garibaldi.tail0349c.ts.net:3020`.
+
+In the **local checkout**, when a port is taken, remap the same way, using a `docker-compose.$USER.yml` override. Only stop a stack when the user asks you to; `bash -ic 'dipstop'` stops every running Compose project.
 
 ### MinIO and Tailscale URLs
 
@@ -75,7 +99,7 @@ Before `dip up -d`, add/update the project-specific `docker-compose.$USER.yml` o
   - `MINIO_BROWSER_REDIRECT_URL: "http://<tailscale-hostname>:9090"`
 - MinIO API/console ports are published on the host and match those URLs, commonly `9000:9000` and `9090:9090`
 
-If another project already has MinIO bound to 9000/9090, either stop that project's MinIO container or choose alternate host ports and make the Tailscale endpoint/redirect URL use those same ports. After changing the override, run `dip up -d` so Docker recreates the affected app/worker/MinIO containers.
+If another project already has MinIO bound to 9000/9090, choose alternate host ports (never stop the other project's MinIO) and make the Tailscale endpoint/redirect URL use those same ports. After changing the override, run `dip up -d` so Docker recreates the affected app/worker/MinIO containers.
 
 Example override shape:
 
