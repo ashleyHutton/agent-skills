@@ -66,7 +66,34 @@ git push origin HEAD --force-with-lease
 
 Use `--force-with-lease` after a rebase to safely force-push.
 
-## 5. Ask about reviewer
+## 5. Queue a security review of the diff
+
+Start an AI security review of the branch in a child thread on a cheaper model, so it runs while you do the next steps. Use this thread's environment so it reads the same files:
+
+```bash
+bb thread spawn --parent-self --project "$BB_PROJECT_ID" --environment "$BB_ENVIRONMENT_ID" \
+  --provider claude-code --model claude-sonnet-5-5 --reasoning-level medium \
+  --title "Security review: $(git branch --show-current)" --prompt "$(cat <<'PROMPT'
+Security-review this branch's changes against origin/<base-branch> (git diff origin/<base-branch>...HEAD). Read the
+surrounding code each change touches; don't edit anything.
+
+Look for what an attacker could actually exploit: missing authentication or authorization (a record not scoped to
+the current user, account or tenant; a skipped before_action), mass assignment and unpermitted params, SQL built
+from input (interpolation in where, order, pluck, find_by_sql), XSS (html_safe, raw, unescaped output, user content
+in JavaScript), skipped CSRF protection, open redirects, path traversal in send_file or uploads, SSRF, command
+injection, unsafe deserialization (YAML.load, Marshal), secrets in code, and sensitive data in logs or responses.
+For gems or npm packages the diff adds or upgrades, check the new versions at https://api.osv.dev/v1/query.
+
+Report only what you confirmed by reading the code: for each, file:line, severity, how it would be exploited, and the
+fix. If there's nothing, say "No security findings." Don't list hardening ideas or anything that was already there
+before this branch.
+PROMPT
+)"
+```
+
+Replace `<base-branch>` with the branch from step 3. Don't wait for it here.
+
+## 6. Ask about reviewer
 
 Before opening the PR, ask the user:
 
@@ -74,7 +101,7 @@ Before opening the PR, ask the user:
 
 Wait for their answer. Do **not** request a reviewer without confirmation.
 
-## 6. Capture screenshots and a walkthrough for visible changes
+## 7. Capture screenshots and a walkthrough for visible changes
 
 If the change adds or modifies user-visible views, use `agent-browser` to capture 1–3 screenshots that clearly demonstrate the new behavior. Choose representative states and viewport sizes rather than documenting every screen.
 
@@ -114,13 +141,17 @@ If the gh upload fails, or the video is over GitHub's size limit, keep the origi
 
 Skip screenshots and the walkthrough when they are not applicable, such as API-only, background-job, or documentation changes.
 
-## 7. Open the PR
+## 8. Act on the security review
+
+Wait for the review from step 5 (`bb thread wait <id>`, then `bb thread output <id>`). Check each finding against the code. Fix the real ones, re-run `dip rspec`, and push again. Note in the PR description what the review found and what you fixed, or that it found nothing. If a finding needs a decision from the user, ask before opening the PR.
+
+## 9. Open the PR
 
 Discover and describe the executor GitHub PR-creation tool. Submit the resolved owner/repository, base branch from step 3, current pushed head branch, concise title, and complete Markdown body as structured arguments matching its schema. Verify the returned PR URL. Opening a PR is authorized only by the user's explicit PR request under this skill's scope guard.
 
-If the user approved a reviewer in step 5, discover and describe the review-request tool and request that reviewer after creation. Do not request a reviewer otherwise. Do not merge or make unrelated remote changes.
+If the user approved a reviewer in step 6, discover and describe the review-request tool and request that reviewer after creation. Do not request a reviewer otherwise. Do not merge or make unrelated remote changes.
 
-Executor can't upload media, so attach screenshots and the walkthrough after creating the PR with `gh pr edit ... --attach` as described in step 6.
+Executor can't upload media, so attach screenshots and the walkthrough after creating the PR with `gh pr edit ... --attach` as described in step 7.
 
 ### Base branch
 Always set the base to the resolved branch from step 3. Use `main` only when step 3 resolves it to `main`.
@@ -135,4 +166,5 @@ Include:
 - `Fixes #<issue-number>` (or `Closes #<issue-number>`) to auto-close the GitHub issue when merged — ask the user for the issue number if you don't know it
 - A `Screenshots` section with 1–3 embedded images that have descriptive alt text and a one-line caption each, when the change adds or modifies visible views
 - A `Video walkthrough` section with the embedded silent walkthrough and a one-line caption of the flow it shows, for the same visible changes
+- What the security review found and fixed, or that it found nothing
 - Any notes about pre-existing test failures or known limitations
