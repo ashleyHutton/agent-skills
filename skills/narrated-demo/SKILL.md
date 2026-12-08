@@ -120,7 +120,7 @@ Attach the video to a PR as `screen-record` describes. Keep it out of the reposi
 
 ## Gotchas
 
-- **Embedded frames:** `screen-record`'s overlay also runs inside iframes. On pages with a YouTube embed this causes `TrustedHTML` or `sessionStorage` page errors, and the recorder exits 1, even though the app is fine. If the embed isn't part of the demo, serve a blank page in `setup` instead:
+- **Embedded frames:** `screen-record`'s overlay runs only in the main frame. Third-party embeds can still raise their own page errors. If an unrelated embed causes errors and isn't part of the demo, serve a blank page in `setup` instead:
 
   ```js
   await r.page.context().route("**/www.youtube.com/**", (route) => route.fulfill({ contentType: "text/html", body: "" }))

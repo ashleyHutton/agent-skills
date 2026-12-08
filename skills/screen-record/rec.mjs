@@ -37,6 +37,7 @@ const WINDOW_CHROME_HEIGHT = 87
 // so Turbo keeps it across visits, and in the top layer so it can sit above an
 // open <dialog>, which z-index can't do.
 const OVERLAY = () => {
+  if (window !== window.top) return
   if (window.__rec) return
   const KEY = "__rec_cursor"
   const css = `

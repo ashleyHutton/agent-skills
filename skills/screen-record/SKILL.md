@@ -85,5 +85,5 @@ For a GitHub PR, upload with `gh pr edit <number> --repo <owner>/<repo> --body-f
 - **Frame rate:** the file is constant 60 fps, but Chrome only sends a frame when the page changes, and frames arrive less often at `--scale 2`. Motion looks smooth without being true 60. Use `--scale 1` for more captured frames and softer text.
 - **2x capture:** this uses Chrome's `--force-device-scale-factor` with no viewport override. Playwright's `deviceScaleFactor` doesn't affect screencast frames.
 - **Window height:** the window is 87px taller than the requested page to allow for headless Chrome's window. The run prints the actual page size, so check it says what you asked for.
-- **Overlay:** it's a top-layer popover outside `<body>`, so it survives Turbo visits and stays above dialogs and popovers. It also hides rack-mini-profiler's badge.
+- **Overlay:** it runs only in the main frame, as a top-layer popover outside `<body>`, so it survives Turbo visits and stays above dialogs and popovers. It also hides rack-mini-profiler's badge. Keep it out of child frames: Chrome's PDF viewer can expose unavailable storage APIs, causing overlay errors and duplicate cursors.
 - **Native `<select>`:** headless Chrome doesn't paint the popup, so `r.select` sets the value and shows the choice in the key display.
