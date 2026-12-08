@@ -10,6 +10,8 @@ Use this workflow when the user shares a GitHub issue URL, unless they explicitl
 
 Keep the work in the current session and checkout. Do not create another task, thread, or worktree unless the user asks.
 
+When implementation is requested, plan the completion evidence before changing code. Proof is required before calling the work done or handing it back for review; follow the implementation proof requirements below.
+
 ## 1. Prepare the branch
 
 Determine the repository's base branch before creating an issue branch.
@@ -146,3 +148,15 @@ Invite the user to discuss:
 - Any unresolved questions or scope decisions
 
 Do not begin implementation while the approach is still being discussed.
+
+## Implementation proof requirements
+
+These requirements apply when the user has authorized implementation; a question or plan request does not authorize code changes.
+
+- **Proof format:** link directly to screenshots, video, or rendered charts of actual measurements. A README, Markdown report, JSON dump, log, test output, or written assertion is supporting context, never the proof artifact. Do not require the user to read a text file to assess the evidence.
+- **User-facing changes:** provide a screen recording demo of the actual working flow and screenshots of the relevant states. AI prompt and tool-description changes whose output appears in notifications, emails, or other product UI count as user-facing: show the resulting output in the actual application, not just the prompt text. Use the `screen-record` skill, inspect the resulting video and screenshots, and include clickable artifact links in the handoff. Show the behavior the change is meant to fix, including pending, completed, or error states when relevant.
+- **Changes without a user-facing flow:** provide a rendered chart of benchmark results or a screenshot/video of the actual observable result, based on real data showing that the change solves the reported problem. Compare before and after under matching conditions where applicable. Commands, raw measurements, setup, and limitations may accompany the visual evidence, but a text report alone does not satisfy proof.
+- **Mixed changes:** provide both kinds of proof when needed. A recording of the interface does not establish a performance improvement; measurements do.
+- Run the applicable automated checks as well. Passing specs, assertions, or a code review alone do not replace the requested visual or measured proof.
+- Include the evidence, observed outcome, and remaining limitations in the final handoff. If a real blocker prevents collecting proof, identify the missing evidence and report the work as incomplete instead of calling it done. Do not invent results or present a mockup as evidence of working behavior.
+- Keep media and measurement artifacts outside the application repository unless its conventions require otherwise. This requirement does not authorize committing, pushing, publishing, or sending artifacts to third parties.
